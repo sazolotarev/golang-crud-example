@@ -68,7 +68,7 @@ func TestMain(m *testing.M) {
 	employeeRepository = &data.InMemoryEmployeeRepository{}
 	apiHandler = NewAPIHandler(employeeRepository)
 
-	server := httptest.NewUnstartedServer(apiHandler.Handler())
+	server := httptest.NewUnstartedServer(apiHandler)
 	go func() {
 		server.Start()
 	}()

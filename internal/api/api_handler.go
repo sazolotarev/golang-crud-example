@@ -11,38 +11,44 @@ import (
 )
 
 type APIHandler struct {
+	mux                *http.ServeMux
 	employeeRepository data.EmployeeRepository
 }
 
 func NewAPIHandler(employeeRepository data.EmployeeRepository) *APIHandler {
-	return &APIHandler{
+	h := &APIHandler{
+		mux:                http.NewServeMux(),
 		employeeRepository: employeeRepository,
 	}
+	h.registerRoutes()
+	return h
 }
 
-func (s *APIHandler) Handler() http.Handler {
-	serveMux := &http.ServeMux{}
-	serveMux.HandleFunc("/employees", s.handleEmployees)
-	serveMux.HandleFunc("/employees/{id}", s.handleGetEmployee)
-	return serveMux
+func (h *APIHandler) registerRoutes() {
+	h.mux.HandleFunc("/employees", h.handleEmployees)
+	h.mux.HandleFunc("/employees/{id}", h.handleGetEmployee)
 }
 
-func (s *APIHandler) handleEmployees(w http.ResponseWriter, r *http.Request) {
+func (h *APIHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mux.ServeHTTP(w, r)
+}
+
+func (h *APIHandler) handleEmployees(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.handleGetEmployees(w, r)
+		h.handleGetEmployees(w, r)
 	case http.MethodPost:
-		s.handlePostEmployee(w, r)
+		h.handlePostEmployee(w, r)
 	default:
-		s.handleError(w, r, http.StatusMethodNotAllowed, "Method "+r.Method+" is not supported")
+		h.handleError(w, r, http.StatusMethodNotAllowed, "Method "+r.Method+" is not supported")
 	}
 }
 
-func (s *APIHandler) handleGetEmployees(w http.ResponseWriter, r *http.Request) {
-	employees, err := s.employeeRepository.GetEmployees()
+func (h *APIHandler) handleGetEmployees(w http.ResponseWriter, r *http.Request) {
+	employees, err := h.employeeRepository.GetEmployees()
 	if err != nil {
 		log.Printf("handleEmployees: error in get call: %v", err)
-		s.handleError(w, r, http.StatusInternalServerError, "Could not fetch employees")
+		h.handleError(w, r, http.StatusInternalServerError, "Could not fetch employees")
 		return
 	}
 
@@ -55,33 +61,33 @@ func (s *APIHandler) handleGetEmployees(w http.ResponseWriter, r *http.Request) 
 			Position: employee.Position,
 		})
 	}
-	s.writeSuccessJSON(w, respData)
+	h.writeSuccessJSON(w, respData)
 }
 
-func (s *APIHandler) handlePostEmployee(w http.ResponseWriter, r *http.Request) {
+func (h *APIHandler) handlePostEmployee(w http.ResponseWriter, r *http.Request) {
 	reqData := createEmployeeRequest{}
 	err := json.NewDecoder(r.Body).Decode(&reqData)
 	if err != nil {
 		log.Printf("handleEmployee: error in decode: %v", err)
-		s.handleError(w, r, http.StatusBadRequest, "Invalid employee data")
+		h.handleError(w, r, http.StatusBadRequest, "Invalid employee data")
 		return
 	}
 
 	err = reqData.validate()
 	if err != nil {
 		log.Printf("handleEmployee: validation error: %v", err)
-		s.handleError(w, r, http.StatusBadRequest, err.Error())
+		h.handleError(w, r, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	exists, err := s.employeeRepository.EmployeeExists(reqData.Name)
+	exists, err := h.employeeRepository.EmployeeExists(reqData.Name)
 	if err != nil {
 		log.Printf("handleEmployee: error in exists check: %v", err)
-		s.handleError(w, r, http.StatusInternalServerError, "Failed to save employee")
+		h.handleError(w, r, http.StatusInternalServerError, "Failed to save employee")
 		return
 	}
 	if exists {
-		s.handleError(w, r, http.StatusConflict, "Employee with such name already exists")
+		h.handleError(w, r, http.StatusConflict, "Employee with such name already exists")
 		return
 	}
 
@@ -90,10 +96,10 @@ func (s *APIHandler) handlePostEmployee(w http.ResponseWriter, r *http.Request) 
 		Age:      reqData.Age,
 		Position: reqData.Position,
 	}
-	employeeID, err := s.employeeRepository.SaveEmployee(employee)
+	employeeID, err := h.employeeRepository.SaveEmployee(employee)
 	if err != nil {
 		log.Printf("handleEmployee: error in save call: %v", err)
-		s.handleError(w, r, http.StatusInternalServerError, "Failed to save employee")
+		h.handleError(w, r, http.StatusInternalServerError, "Failed to save employee")
 		return
 	}
 
@@ -103,25 +109,25 @@ func (s *APIHandler) handlePostEmployee(w http.ResponseWriter, r *http.Request) 
 		Age:      employee.Age,
 		Position: employee.Position,
 	}
-	s.writeSuccessJSON(w, respData)
+	h.writeSuccessJSON(w, respData)
 }
 
-func (s *APIHandler) handleGetEmployee(w http.ResponseWriter, r *http.Request) {
+func (h *APIHandler) handleGetEmployee(w http.ResponseWriter, r *http.Request) {
 	idString := r.PathValue("id")
 	id, err := strconv.Atoi(idString)
 	if err != nil {
-		s.handleError(w, r, http.StatusBadRequest, "Invalid ID")
+		h.handleError(w, r, http.StatusBadRequest, "Invalid ID")
 		return
 	}
 
-	employee, err := s.employeeRepository.GetEmployeeByID(id)
+	employee, err := h.employeeRepository.GetEmployeeByID(id)
 	if err != nil {
 		log.Printf("handleGetEmployee: error in get call: %v", err)
-		s.handleError(w, r, http.StatusInternalServerError, "Could not fetch employee")
+		h.handleError(w, r, http.StatusInternalServerError, "Could not fetch employee")
 		return
 	}
 	if employee == nil {
-		s.handleError(w, r, http.StatusNotFound, "Employee not found")
+		h.handleError(w, r, http.StatusNotFound, "Employee not found")
 		return
 	}
 
@@ -131,20 +137,20 @@ func (s *APIHandler) handleGetEmployee(w http.ResponseWriter, r *http.Request) {
 		Age:      employee.Age,
 		Position: employee.Position,
 	}
-	s.writeSuccessJSON(w, resData)
+	h.writeSuccessJSON(w, resData)
 }
 
-func (s *APIHandler) handleError(w http.ResponseWriter, r *http.Request, statusCode int, msg string) {
+func (h *APIHandler) handleError(w http.ResponseWriter, r *http.Request, statusCode int, msg string) {
 	log.Printf("Error in API endpoint: path=%v, statusCode=%d, msg=%v\n", r.URL.Path, statusCode, msg)
 
-	s.writeJSON(w, statusCode, apiError{Error: msg})
+	h.writeJSON(w, statusCode, apiError{Error: msg})
 }
 
-func (s *APIHandler) writeSuccessJSON(w http.ResponseWriter, v any) error {
-	return s.writeJSON(w, 200, v)
+func (h *APIHandler) writeSuccessJSON(w http.ResponseWriter, v any) error {
+	return h.writeJSON(w, 200, v)
 }
 
-func (s *APIHandler) writeJSON(w http.ResponseWriter, statusCode int, v any) error {
+func (h *APIHandler) writeJSON(w http.ResponseWriter, statusCode int, v any) error {
 	w.Header().Add("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 

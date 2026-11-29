@@ -30,7 +30,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    ":8080",
-		Handler: apiHandler.Handler(),
+		Handler: apiHandler,
 	}
 
 	log.Println("Starting API server on " + server.Addr)
