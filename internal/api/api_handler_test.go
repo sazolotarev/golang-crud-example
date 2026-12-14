@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -30,6 +31,23 @@ func setupEmployees() {
 	employeeRepository.SaveEmployee(employee2)
 }
 
+func assertResponseStatus(t *testing.T, resp http.Response, expectedStatus int) bool {
+	if resp.StatusCode != expectedStatus {
+		t.Errorf("Expected response status: %v, got: %v", expectedStatus, resp.StatusCode)
+		return false
+	}
+	return true
+}
+
+func assertResponseContentType(t *testing.T, resp http.Response, expectedContentType string) bool {
+	contentType := resp.Header.Get("Content-Type")
+	if contentType != expectedContentType {
+		t.Errorf("Expected response Content-Type: %v, got: %v", expectedContentType, contentType)
+		return false
+	}
+	return true
+}
+
 func TestMain(m *testing.M) {
 	employeeRepository = &data.InMemoryEmployeeRepository{}
 
@@ -39,10 +57,18 @@ func TestMain(m *testing.M) {
 func TestGetEmployees(t *testing.T) {
 	setupEmployees()
 
-	r := httptest.NewRequest("GET", "/employees", nil)
+	req := httptest.NewRequest("GET", "/employees", nil)
 	w := httptest.NewRecorder()
 	handler := NewAPIHandler(employeeRepository)
-	handler.ServeHTTP(w, r)
+	handler.ServeHTTP(w, req)
+
+	resp := w.Result()
+	if !assertResponseStatus(t, *resp, 200) {
+		return
+	}
+	if !assertResponseContentType(t, *resp, "application/json") {
+		return
+	}
 
 	var respData []employeeListItem
 	err := json.NewDecoder(w.Body).Decode(&respData)
@@ -56,18 +82,25 @@ func TestGetEmployees(t *testing.T) {
 		t.Errorf("Expected %d employees, got %d", expectedLen, len(respData))
 		return
 	}
-	if respData[0].ID != "1" ||
-		respData[0].Name != "Name 1" ||
-		respData[0].Age != 21 ||
-		respData[0].Position != "Position 1" {
-		t.Errorf("Mismatch for item 1: %v", respData[0])
+
+	expectedRespData1 := employeeListItem{
+		ID:       "1",
+		Name:     "Name 1",
+		Age:      21,
+		Position: "Position 1",
+	}
+	expectedRespData2 := employeeListItem{
+		ID:       "2",
+		Name:     "Name 2",
+		Age:      22,
+		Position: "Position 2",
+	}
+	if respData[0] != expectedRespData1 {
+		t.Errorf("Expected: %v, got: %v", expectedRespData1, respData[0])
 		return
 	}
-	if respData[1].ID != "2" ||
-		respData[1].Name != "Name 2" ||
-		respData[1].Age != 22 ||
-		respData[1].Position != "Position 2" {
-		t.Errorf("Mismatch for item 2: %v", respData[1])
+	if respData[1] != expectedRespData2 {
+		t.Errorf("Expected: %v, got: %v", expectedRespData2, respData[1])
 		return
 	}
 }
@@ -75,10 +108,18 @@ func TestGetEmployees(t *testing.T) {
 func TestGetEmployee1(t *testing.T) {
 	setupEmployees()
 
-	r := httptest.NewRequest("GET", "/employees/1", nil)
+	req := httptest.NewRequest("GET", "/employees/1", nil)
 	w := httptest.NewRecorder()
 	handler := NewAPIHandler(employeeRepository)
-	handler.ServeHTTP(w, r)
+	handler.ServeHTTP(w, req)
+
+	resp := w.Result()
+	if !assertResponseStatus(t, *resp, 200) {
+		return
+	}
+	if !assertResponseContentType(t, *resp, "application/json") {
+		return
+	}
 
 	var respData employeeResponse
 	err := json.NewDecoder(w.Body).Decode(&respData)
@@ -93,10 +134,7 @@ func TestGetEmployee1(t *testing.T) {
 		Age:      employee1.Age,
 		Position: employee1.Position,
 	}
-	if respData.ID != expectedRespData.ID ||
-		respData.Name != expectedRespData.Name ||
-		respData.Age != expectedRespData.Age ||
-		respData.Position != expectedRespData.Position {
+	if respData != expectedRespData {
 		t.Errorf("Expected: %v, got: %v", expectedRespData, respData)
 	}
 }
@@ -104,10 +142,18 @@ func TestGetEmployee1(t *testing.T) {
 func TestGetEmployee2(t *testing.T) {
 	setupEmployees()
 
-	r := httptest.NewRequest("GET", "/employees/2", nil)
+	req := httptest.NewRequest("GET", "/employees/2", nil)
 	w := httptest.NewRecorder()
 	handler := NewAPIHandler(employeeRepository)
-	handler.ServeHTTP(w, r)
+	handler.ServeHTTP(w, req)
+
+	resp := w.Result()
+	if !assertResponseStatus(t, *resp, 200) {
+		return
+	}
+	if !assertResponseContentType(t, *resp, "application/json") {
+		return
+	}
 
 	var respData employeeResponse
 	err := json.NewDecoder(w.Body).Decode(&respData)
@@ -122,10 +168,7 @@ func TestGetEmployee2(t *testing.T) {
 		Age:      employee2.Age,
 		Position: employee2.Position,
 	}
-	if respData.ID != expectedRespData.ID ||
-		respData.Name != expectedRespData.Name ||
-		respData.Age != expectedRespData.Age ||
-		respData.Position != expectedRespData.Position {
+	if respData != expectedRespData {
 		t.Errorf("Expected: %v, got: %v", expectedRespData, respData)
 	}
 }
@@ -143,10 +186,18 @@ func TestPostEmployee(t *testing.T) {
 		return
 	}
 
-	r := httptest.NewRequest("POST", "/employees", &reqDataBuf)
+	req := httptest.NewRequest("POST", "/employees", &reqDataBuf)
 	w := httptest.NewRecorder()
 	handler := NewAPIHandler(employeeRepository)
-	handler.ServeHTTP(w, r)
+	handler.ServeHTTP(w, req)
+
+	resp := w.Result()
+	if !assertResponseStatus(t, *resp, 200) {
+		return
+	}
+	if !assertResponseContentType(t, *resp, "application/json") {
+		return
+	}
 
 	var respData employeeResponse
 	err = json.NewDecoder(w.Body).Decode(&respData)
@@ -161,10 +212,7 @@ func TestPostEmployee(t *testing.T) {
 		Age:      reqData.Age,
 		Position: reqData.Position,
 	}
-	if respData.ID != expectedRespData.ID ||
-		respData.Name != reqData.Name ||
-		respData.Age != reqData.Age ||
-		respData.Position != reqData.Position {
+	if respData != expectedRespData {
 		t.Errorf("Expected: %v, got: %v", expectedRespData, respData)
 	}
 }
