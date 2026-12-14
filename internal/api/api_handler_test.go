@@ -174,6 +174,8 @@ func TestGetEmployee2(t *testing.T) {
 }
 
 func TestPostEmployee(t *testing.T) {
+	employeeRepository.Init()
+
 	var reqDataBuf bytes.Buffer
 	reqData := createEmployeeRequest{
 		Name:     "New Name",
@@ -207,7 +209,7 @@ func TestPostEmployee(t *testing.T) {
 	}
 
 	expectedRespData := employeeResponse{
-		ID:       "3",
+		ID:       "1",
 		Name:     reqData.Name,
 		Age:      reqData.Age,
 		Position: reqData.Position,
