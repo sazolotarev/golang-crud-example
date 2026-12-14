@@ -3,46 +3,12 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"example.com/crud-example/internal/data"
 )
 
-type TestAPIClient struct {
-	baseUrl string
-	client  *http.Client
-}
-
-func (c *TestAPIClient) Get(url string, respData any) error {
-	resp, err := c.client.Get(c.baseUrl + url)
-	if err != nil {
-		return err
-	}
-	err = json.NewDecoder(resp.Body).Decode(respData)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (c *TestAPIClient) Post(url string, reqData, respData any) error {
-	var reqDataBuf bytes.Buffer
-	err := json.NewEncoder(&reqDataBuf).Encode(reqData)
-	if err != nil {
-		return err
-	}
-	resp, err := c.client.Post(c.baseUrl+url, "application/json", &reqDataBuf)
-	if err != nil {
-		return err
-	}
-	return json.NewDecoder(resp.Body).Decode(respData)
-}
-
-var apiHandler *APIHandler
-var apiClient *TestAPIClient
 var employeeRepository data.EmployeeRepository
 var employee1, employee2 data.Employee
 
@@ -66,20 +32,6 @@ func setupEmployees() {
 
 func TestMain(m *testing.M) {
 	employeeRepository = &data.InMemoryEmployeeRepository{}
-	apiHandler = NewAPIHandler(employeeRepository)
-
-	server := httptest.NewUnstartedServer(apiHandler)
-	go func() {
-		server.Start()
-	}()
-	defer server.Close()
-
-	time.Sleep(100 * time.Millisecond)
-
-	apiClient = &TestAPIClient{
-		baseUrl: server.URL,
-		client:  server.Client(),
-	}
 
 	m.Run()
 }
@@ -87,8 +39,13 @@ func TestMain(m *testing.M) {
 func TestGetEmployees(t *testing.T) {
 	setupEmployees()
 
+	r := httptest.NewRequest("GET", "/employees", nil)
+	w := httptest.NewRecorder()
+	handler := NewAPIHandler(employeeRepository)
+	handler.ServeHTTP(w, r)
+
 	var respData []employeeListItem
-	err := apiClient.Get("/employees", &respData)
+	err := json.NewDecoder(w.Body).Decode(&respData)
 	if err != nil {
 		t.Error(err)
 		return
@@ -118,8 +75,13 @@ func TestGetEmployees(t *testing.T) {
 func TestGetEmployee1(t *testing.T) {
 	setupEmployees()
 
+	r := httptest.NewRequest("GET", "/employees/1", nil)
+	w := httptest.NewRecorder()
+	handler := NewAPIHandler(employeeRepository)
+	handler.ServeHTTP(w, r)
+
 	var respData employeeResponse
-	err := apiClient.Get("/employees/1", &respData)
+	err := json.NewDecoder(w.Body).Decode(&respData)
 	if err != nil {
 		t.Error(err)
 		return
@@ -142,8 +104,13 @@ func TestGetEmployee1(t *testing.T) {
 func TestGetEmployee2(t *testing.T) {
 	setupEmployees()
 
+	r := httptest.NewRequest("GET", "/employees/2", nil)
+	w := httptest.NewRecorder()
+	handler := NewAPIHandler(employeeRepository)
+	handler.ServeHTTP(w, r)
+
 	var respData employeeResponse
-	err := apiClient.Get("/employees/2", &respData)
+	err := json.NewDecoder(w.Body).Decode(&respData)
 	if err != nil {
 		t.Error(err)
 		return
@@ -164,13 +131,25 @@ func TestGetEmployee2(t *testing.T) {
 }
 
 func TestPostEmployee(t *testing.T) {
+	var reqDataBuf bytes.Buffer
 	reqData := createEmployeeRequest{
 		Name:     "New Name",
 		Age:      30,
 		Position: "New Position",
 	}
+	err := json.NewEncoder(&reqDataBuf).Encode(&reqData)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+
+	r := httptest.NewRequest("POST", "/employees", &reqDataBuf)
+	w := httptest.NewRecorder()
+	handler := NewAPIHandler(employeeRepository)
+	handler.ServeHTTP(w, r)
+
 	var respData employeeResponse
-	err := apiClient.Post("/employees", &reqData, &respData)
+	err = json.NewDecoder(w.Body).Decode(&respData)
 	if err != nil {
 		t.Error(err)
 		return
